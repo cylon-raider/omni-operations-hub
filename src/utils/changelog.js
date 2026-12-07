@@ -4,6 +4,13 @@
 // automatically for anyone who hasn't seen the newest date yet.
 export const CHANGELOG = [
   {
+    date: '2026-12-07',
+    items: [
+      'For owners & office managers: approving new sign-ups is now one click away. A new "Staff Access" link appears under an "Admin" section in the sidebar (only admins can see it), with a badge showing how many accounts are waiting for approval.',
+      'It opens the same approval screen that lives under Financials → Team → App Access — now you don\'t have to dig for it. Everyone else\'s view is unchanged.',
+    ],
+  },
+  {
     date: '2026-11-21',
     items: [
       'New accounts now need approval: if someone creates an account on the sign-in page, they\'ll see a "Waiting for approval" screen until a practice owner or manager approves them (Financials → Team → App Access). Nothing changes for anyone who already uses the hub.',
