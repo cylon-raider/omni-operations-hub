@@ -2,8 +2,9 @@
 // TeamDirectory.jsx
 // -----------------------------------------------------------------------------
 // Staff directory (CRUD, admin-only edits) + App Access sub-tab where payroll
-// admins approve new accounts (nobody sees practice data until approved — see
-// useAccess.js and firestore.rules) and promote/demote users' `payrollRole`.
+// admins approve new accounts. The approval UI itself lives in AppAccessPanel
+// (shared with the dedicated Staff Access page); this file just hosts it as a
+// sub-tab and shows the waiting count on the tab label.
 //
 // Pay rates live in a separate `payroll_staffRates` collection (see
 // firestore.rules): a payroll admin can read every rate, a non-admin can only
@@ -11,11 +12,13 @@
 // by the database, not just hidden in the UI.
 // -----------------------------------------------------------------------------
 import React, { useState, useEffect } from 'react';
-import { collection, onSnapshot, setDoc, doc, deleteDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { Plus, Pencil, Trash2, X, Briefcase, User, Mail, ChevronRight, Shield, Lock, MapPin, UserCheck, UserX, MailCheck, MailWarning } from 'lucide-react';
+import { collection, onSnapshot, setDoc, doc, deleteDoc, updateDoc } from 'firebase/firestore';
+import { Plus, Pencil, Trash2, X, Briefcase, User, Mail, ChevronRight, Shield, MapPin } from 'lucide-react';
 import { db } from '../../config/firebase';
 import SegmentedControl from '../SegmentedControl';
-import { DEPARTMENTS, JOB_ROLES, OWNER_EMAILS, LOCATIONS } from '../../utils/payrollConstants';
+import AppAccessPanel from './AppAccessPanel';
+import { usePendingApprovals } from '../../hooks/usePendingApprovals';
+import { DEPARTMENTS, JOB_ROLES, LOCATIONS } from '../../utils/payrollConstants';
 import { formatCurrency } from '../../utils/payrollCalculations';
 
 // New staff docs just need a unique id; Firestore's own auto-id would also
@@ -24,42 +27,21 @@ function generateStaffId() {
   return Date.now().toString();
 }
 
-// Owners are always approved (by email, in firestore.rules); everyone else
-// needs `approved: true` on their users doc.
-function isUserApproved(u) {
-  return OWNER_EMAILS.includes(u.email) || u.approved === true;
-}
-
-function formatSignedUp(createdAt) {
-  const d = createdAt?.toDate ? createdAt.toDate() : null;
-  return d ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : null;
-}
-
 export default function TeamDirectory({ user, isPayrollAdmin, onToast, officeLocation }) {
   const [activeTab, setActiveTab] = useState('staff');
 
   const [staff, setStaff] = useState([]);
-  const [appUsers, setAppUsers] = useState([]);
   const [ratesById, setRatesById] = useState({});
   const [myRate, setMyRate] = useState(null);
+  const { pendingCount } = usePendingApprovals(user);
 
   useEffect(() => {
     const unsubStaff = onSnapshot(collection(db, 'payroll_staff'), (snapshot) => {
       const loaded = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
       setStaff(loaded.sort((a, b) => a.name.localeCompare(b.name)));
     }, (err) => console.error('Error fetching staff:', err));
-
-    let unsubUsers = () => {};
-    if (isPayrollAdmin) {
-      unsubUsers = onSnapshot(collection(db, 'users'), (s) => {
-        setAppUsers(s.docs.map((d) => {
-          const data = d.data();
-          return { ...data, uid: data.uid || d.id, email: data.email || 'No Email' };
-        }));
-      });
-    }
-    return () => { unsubStaff(); unsubUsers(); };
-  }, [isPayrollAdmin]);
+    return () => unsubStaff();
+  }, []);
 
   // Rates: admins get every rate; non-admins only get the single rate doc
   // linked to their own login email (enforced by firestore.rules).
@@ -157,38 +139,6 @@ export default function TeamDirectory({ user, isPayrollAdmin, onToast, officeLoc
     setLocation(member.location || 'glendale');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-
-  const toggleAdmin = async (targetUid, currentRole) => {
-    if (targetUid === user?.uid) return;
-    const newRole = currentRole === 'admin' ? 'viewer' : 'admin';
-    await updateDoc(doc(db, 'users', targetUid), { payrollRole: newRole });
-  };
-
-  // approvedBy/approvedAt record who made the latest approve/revoke decision.
-  // Revoking also drops payroll admin, so re-approving someone later doesn't
-  // silently hand their old admin rights back.
-  const [confirmRevokeUid, setConfirmRevokeUid] = useState(null);
-  const setApproval = async (target, approved) => {
-    if (target.uid === user?.uid) return;
-    try {
-      await updateDoc(doc(db, 'users', target.uid), {
-        approved,
-        approvedBy: user?.email || user?.uid,
-        approvedAt: serverTimestamp(),
-        ...(approved ? {} : { payrollRole: 'viewer' }),
-      });
-      onToast?.(approved ? `Approved ${target.email}` : `Removed access for ${target.email}`, 'success');
-    } catch (err) {
-      console.error('Error changing approval:', err);
-      onToast?.('Failed to update access', 'error');
-    } finally {
-      setConfirmRevokeUid(null);
-    }
-  };
-
-  const pendingCount = appUsers.filter((u) => !isUserApproved(u)).length;
-  const sortedAppUsers = [...appUsers].sort((a, b) =>
-    (isUserApproved(a) - isUserApproved(b)) || (a.email || '').localeCompare(b.email || ''));
 
   const groupedStaff = locationStaff.reduce((acc, member) => {
     const d = member.department || 'Other';
@@ -355,121 +305,7 @@ export default function TeamDirectory({ user, isPayrollAdmin, onToast, officeLoc
 
       {/* APP ACCESS */}
       {activeTab === 'access' && isPayrollAdmin && (
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden max-w-3xl">
-          <div className="bg-gray-50 px-6 py-4 border-b border-gray-100">
-            <h3 className="font-black text-gray-800 text-xs uppercase tracking-wider flex items-center gap-2">
-              <Shield size={16} className="text-primary-600" /> System Users
-            </h3>
-            <p className="text-gray-500 text-xs mt-1">
-              Approve new sign-ups before they can see calls and patient information, and choose who can manage payroll.
-              Only approve people you recognize — anyone can create an account on the sign-in page. An account can be
-              approved once its owner has confirmed their email address.
-            </p>
-          </div>
-          <div className="divide-y divide-gray-50">
-            {sortedAppUsers.map((u) => {
-              const payrollRole = u.payrollRole || 'viewer';
-              const isOwner = OWNER_EMAILS.includes(u.email);
-              const isSelf = u.uid === user?.uid;
-              const approved = isUserApproved(u);
-              const fullName = [u.firstName, u.lastName].filter(Boolean).join(' ');
-              const signedUp = formatSignedUp(u.createdAt);
-              // Owner emails auto-bootstrap to admin the first time *they* open this
-              // page — until then they can still show as viewer, so only lock the
-              // control once they're actually admin (self is always locked).
-              const isRoleLocked = isSelf || (isOwner && payrollRole === 'admin');
-              return (
-                <div key={u.uid} className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${approved ? 'hover:bg-gray-50/60' : 'bg-amber-50/60'}`}>
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center font-black text-white text-sm ${!approved ? 'bg-amber-400' : payrollRole === 'admin' ? 'bg-primary-500' : 'bg-gray-300'}`}>
-                      {u.email?.[0]?.toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-bold text-gray-800 text-sm break-all">{u.email}</div>
-                      <div className="text-[10px] text-gray-400 flex flex-wrap items-center gap-2 mt-0.5">
-                        {fullName && <span className="font-semibold text-gray-500">{fullName}</span>}
-                        {signedUp && <span>Signed up {signedUp}</span>}
-                        <span className="font-mono bg-gray-100 px-1.5 rounded">{u.uid.slice(0, 8)}...</span>
-                        {isSelf && <span className="bg-primary-100 text-primary-700 px-1.5 py-0.5 rounded-full text-[9px] font-bold">YOU</span>}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap sm:justify-end">
-                    {!approved ? (
-                      <>
-                        {/* firestore.rules only lets an account be approved once
-                            its email is verified (they clicked the link). */}
-                        {u.emailVerified === true ? (
-                          <div className="text-[10px] font-bold px-3 py-1 rounded-full border uppercase tracking-wider bg-emerald-50 text-emerald-700 border-emerald-200 flex items-center gap-1">
-                            <MailCheck size={12} /> Email confirmed
-                          </div>
-                        ) : (
-                          <div
-                            title="They need to click the link in the verification email we sent them. They can send a new one from their waiting screen."
-                            className="text-[10px] font-bold px-3 py-1 rounded-full border uppercase tracking-wider bg-amber-50 text-amber-700 border-amber-200 flex items-center gap-1"
-                          >
-                            <MailWarning size={12} /> Email not confirmed yet
-                          </div>
-                        )}
-                        <button
-                          onClick={() => setApproval(u, true)}
-                          disabled={u.emailVerified !== true}
-                          title={u.emailVerified === true ? undefined : 'Available once they confirm their email address'}
-                          className="text-xs font-bold text-white bg-primary-600 hover:bg-primary-500 disabled:bg-gray-300 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
-                        >
-                          <UserCheck size={14} /> Approve
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <div className={`text-[10px] font-bold px-3 py-1 rounded-full border uppercase tracking-wider ${payrollRole === 'admin' ? 'bg-primary-50 text-primary-700 border-primary-100' : 'bg-gray-50 text-gray-500 border-gray-200'}`}>
-                          {payrollRole}
-                        </div>
-                        {!isRoleLocked && (
-                          <button
-                            onClick={() => toggleAdmin(u.uid, payrollRole)}
-                            className="text-xs font-bold text-gray-500 hover:text-primary-600 hover:bg-primary-50 px-3 py-1.5 rounded-lg transition-colors"
-                          >
-                            {payrollRole === 'admin' ? 'Demote to Viewer' : 'Promote to Admin'}
-                          </button>
-                        )}
-                        {!isSelf && !isOwner && (
-                          confirmRevokeUid === u.uid ? (
-                            <>
-                              <button
-                                onClick={() => setApproval(u, false)}
-                                className="text-xs font-bold text-white bg-red-600 hover:bg-red-500 px-3 py-1.5 rounded-lg transition-colors"
-                              >
-                                Confirm remove
-                              </button>
-                              <button
-                                onClick={() => setConfirmRevokeUid(null)}
-                                className="text-xs font-bold text-gray-500 hover:bg-gray-100 px-3 py-1.5 rounded-lg transition-colors"
-                              >
-                                Cancel
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              onClick={() => setConfirmRevokeUid(u.uid)}
-                              title="Remove this person's access to the hub"
-                              className="text-xs font-bold text-gray-400 hover:text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
-                            >
-                              <UserX size={14} /> Remove access
-                            </button>
-                          )
-                        )}
-                        {isRoleLocked && (
-                          <div className="text-gray-300 p-2"><Lock size={16} /></div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <AppAccessPanel user={user} onToast={onToast} enabled />
       )}
     </div>
   );

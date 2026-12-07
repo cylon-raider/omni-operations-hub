@@ -30,3 +30,11 @@ export const TARGETS = {
 // and cannot be demoted from the Team → App Access screen.
 // Kept in sync with the delete-privileged emails in firestore.rules.
 export const OWNER_EMAILS = ['luckyj5521@gmail.com', 'cmarkel@gmail.com'];
+
+// Owners are always approved (by email, in firestore.rules); everyone else
+// needs `approved: true` on their users doc. Shared by the App Access panel
+// and the pending-approvals badge so "who still needs approving" is defined
+// in exactly one place.
+export function isUserApproved(u) {
+  return OWNER_EMAILS.includes(u.email) || u.approved === true;
+}

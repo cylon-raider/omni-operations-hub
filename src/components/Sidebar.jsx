@@ -2,10 +2,11 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Receipt, CalendarCheck, Sunrise, ClipboardList, DollarSign, Stethoscope,
-  FileText, Activity, LogOut, X,
+  FileText, Activity, LogOut, X, ShieldCheck,
 } from 'lucide-react';
 import ThemeSelector from './ThemeSelector';
 import WhatsNewPanel from './WhatsNewPanel';
+import { usePendingApprovals } from '../hooks/usePendingApprovals';
 
 const mainLinks = [
   { to: '/', icon: LayoutDashboard, label: 'Live Dispatch', size: 'main' },
@@ -30,6 +31,7 @@ const centerLinks = [
 export default function Sidebar({ user, onLogout, mobileOpen, onClose }) {
   const userInitial = user?.displayName?.[0] || user?.email?.[0]?.toUpperCase() || '?';
   const userName = user?.displayName || user?.email?.split('@')[0] || 'Staff';
+  const { isPayrollAdmin, pendingCount } = usePendingApprovals(user);
 
   return (
     <>
@@ -104,6 +106,38 @@ export default function Sidebar({ user, onLogout, mobileOpen, onClose }) {
               ))}
             </div>
           </div>
+
+          {isPayrollAdmin && (
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-wider text-gray-400 px-3 mb-2">
+                Admin
+              </p>
+              <div className="space-y-1">
+                <NavLink
+                  to="/staff"
+                  onClick={onClose}
+                  className={({ isActive }) =>
+                    `w-full flex items-center gap-3 p-3 rounded-xl font-bold text-sm transition-colors ${
+                      isActive
+                        ? 'bg-primary-50 text-primary-700'
+                        : 'text-gray-600 hover:bg-gray-50'
+                    }`
+                  }
+                >
+                  <ShieldCheck size={18} />
+                  <span className="flex-1">Staff Access</span>
+                  {pendingCount > 0 && (
+                    <span
+                      title={`${pendingCount} ${pendingCount === 1 ? 'account is' : 'accounts are'} waiting for approval`}
+                      className="shrink-0 min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center text-[10px] font-black text-white bg-amber-500 rounded-full"
+                    >
+                      {pendingCount}
+                    </span>
+                  )}
+                </NavLink>
+              </div>
+            </div>
+          )}
 
           <div>
             <p className="text-[10px] font-black uppercase tracking-wider text-gray-400 px-3 mb-2">

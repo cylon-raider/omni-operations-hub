@@ -27,6 +27,7 @@ const Financials = lazy(() => import('./pages/Financials'));
 const Confirmations = lazy(() => import('./pages/Confirmations'));
 const Huddle = lazy(() => import('./pages/Huddle'));
 const TreatmentFollowUp = lazy(() => import('./pages/TreatmentFollowUp'));
+const StaffAccess = lazy(() => import('./pages/StaffAccess'));
 
 function FinancialsLoadingFallback() {
   return (
@@ -40,6 +41,7 @@ function FinancialsLoadingFallback() {
 const PAGE_TITLES = {
   '/': 'Live Dispatch',
   '/financials': 'Financials & Payroll',
+  '/staff': 'Staff Access',
   '/confirmations': 'Appointment Confirmations',
   '/huddle': 'Morning Huddle',
   '/treatment': 'Treatment Follow-up',
@@ -255,6 +257,14 @@ export default function App() {
               element={
                 <Suspense fallback={<FinancialsLoadingFallback />}>
                   <TreatmentFollowUp user={user} onToast={showToast} officeLocation={officeLocation} setOfficeLocation={setOfficeLocation} />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/staff"
+              element={
+                <Suspense fallback={<FinancialsLoadingFallback />}>
+                  <StaffAccess user={user} onToast={showToast} />
                 </Suspense>
               }
             />
