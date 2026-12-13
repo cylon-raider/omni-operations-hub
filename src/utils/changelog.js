@@ -4,6 +4,12 @@
 // automatically for anyone who hasn't seen the newest date yet.
 export const CHANGELOG = [
   {
+    date: '2026-12-12',
+    items: [
+      'For owners & office managers: the hub now watches whether call recordings are flowing for each office and shows a red banner at the top if an office stops getting them (so a stuck connection gets noticed in hours, not weeks). If you see it, it tells you exactly how to fix it.',
+    ],
+  },
+  {
     date: '2026-12-07',
     items: [
       'For owners & office managers: approving new sign-ups is now one click away. A new "Staff Access" link appears under an "Admin" section in the sidebar (only admins can see it), with a badge showing how many accounts are waiting for approval.',

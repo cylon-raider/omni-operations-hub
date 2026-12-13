@@ -177,7 +177,32 @@ function createMangoSync({ db, appId, processAudioAndAnalyze }) {
     const callsCol = db.collection("artifacts").doc(appId).collection("public").doc("data").collection("calls");
     const syncCol = db.collection("mango_sync_calls");
     const stateCol = db.collection("mango_sync_state");
+    const healthCol = db.collection("mango_sync_health");
     const ts = () => admin.firestore.FieldValue.serverTimestamp();
+
+    // Per-office heartbeat for the recording pipeline. The ongoing pass runs
+    // every 2 minutes and lists each office's recent Mango calls through Zatanna;
+    // listCalls succeeding means that office's session is healthy (it returns ok
+    // even when there are no calls, e.g. overnight), so `lastSuccessAt` staleness
+    // is a reliable "recordings have stopped" signal. The hub reads these docs to
+    // warn admins when an office goes quiet (e.g. a locked Mango session) instead
+    // of the outage going unnoticed. Written here with the Admin SDK; the hub
+    // only reads them (see firestore.rules / mango_sync_health).
+    async function recordHealth(office, ok, err) {
+        try {
+            await healthCol.doc(office).set(ok
+                ? { office, lastSuccessAt: ts(), lastError: null, consecutiveFailures: 0, updatedAt: ts() }
+                : {
+                    office,
+                    lastErrorAt: ts(),
+                    lastError: String(err?.message || err || "unknown").slice(0, 300),
+                    consecutiveFailures: admin.firestore.FieldValue.increment(1),
+                    updatedAt: ts(),
+                }, { merge: true });
+        } catch (e) {
+            console.warn(`[mango-sync] health write ${office} failed:`, e.message);
+        }
+    }
 
     async function loadHubCalls(fromMs, toMs) {
         const snap = await callsCol
@@ -382,11 +407,13 @@ function createMangoSync({ db, appId, processAudioAndAnalyze }) {
         for (const office of Object.keys(MANGO_SESSIONS)) {
             try {
                 const calls = await listCallsBetween(apiKey, MANGO_SESSIONS[office], now - ONGOING_LOOKBACK_MS, now);
+                await recordHealth(office, true); // session reachable: recordings can flow
                 const returned = await resolveReturnedCalls(office, calls);
                 if (returned) console.log(`[mango-sync] ${office}: resolved ${returned} missed call(s) that were called back`);
                 const { items: found } = await triage(office, calls, { now, giveUpUnmatched: false, countOnly: false });
                 items.push(...found);
             } catch (err) {
+                await recordHealth(office, false, err); // e.g. a locked Mango session
                 console.warn(`[mango-sync] ongoing ${office} failed:`, err.message);
             }
         }

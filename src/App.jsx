@@ -17,6 +17,7 @@ import { useToast } from './hooks/useToast';
 import LoginScreen from './components/LoginScreen';
 import PendingApproval from './components/PendingApproval';
 import Sidebar from './components/Sidebar';
+import SyncHealthBanner from './components/SyncHealthBanner';
 import LiveDispatch from './pages/LiveDispatch';
 import PlaceholderPage from './pages/PlaceholderPage';
 
@@ -172,6 +173,9 @@ export default function App() {
         </header>
 
         <div className="p-4 sm:p-6 space-y-6 max-w-[1400px] w-full mx-auto">
+          {/* Admin-only alert when an office's call recordings stop syncing. */}
+          <SyncHealthBanner user={user} />
+
           {/* Page Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-200 pb-4">
             <div>

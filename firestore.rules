@@ -221,6 +221,14 @@ service cloud.firestore {
         && request.resource.data.outreach is map;
     }
 
+    // Recording-sync health, one doc per office, written by the
+    // syncMangoRecordings function (Admin SDK, bypasses rules). The hub reads it
+    // to warn admins when an office's recordings stop flowing (e.g. a locked
+    // Mango Voice session). No sensitive data — just timestamps and a reason.
+    match /mango_sync_health/{office} {
+      allow read: if isApproved();
+    }
+
     // Deny everything else explicitly
     match /{document=**} {
       allow read, write: if false;
