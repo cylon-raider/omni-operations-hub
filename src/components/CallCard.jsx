@@ -9,6 +9,7 @@ import React, { useState, useRef } from 'react';
 import { Phone, Clock, Edit3, CheckCircle, Trash2, ChevronUp, AlertTriangle, Upload, Loader2, UserSearch, CalendarClock } from 'lucide-react';
 import { OWNER_EMAILS } from '../utils/payrollConstants';
 import { getSentimentScore } from '../utils/sentiment';
+import { resolveCallerName } from '../utils/callerName';
 import SentimentGauge from './SentimentGauge';
 
 // Staff can attach a recording they downloaded from Mango's web app to a call
@@ -160,7 +161,8 @@ export default function CallCard({ call, onUpdate, onResolve, onDelete, user, of
 
   // Helper variables to ensure we always have something to display
   // even if the database is missing some fields.
-  const displayName = call.fromName || call.name || 'Unknown Caller';
+  // Prefer the Dentrix-resolved patient name over raw Mango caller ID.
+  const displayName = resolveCallerName(call);
   const displayPhone = call.fromNumber || call.phone || 'No phone provided';
   const displayPriority = call.priority || 'NORMAL';
   const displayAssignment = call.assignment || 'Unassigned';

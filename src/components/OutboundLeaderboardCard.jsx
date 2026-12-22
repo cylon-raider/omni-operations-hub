@@ -3,6 +3,7 @@ import { Trophy, Calendar, CalendarDays, CalendarCheck2, History } from 'lucide-
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { ErrorBoundary } from './ErrorBoundary';
 import { isCallOutbound, resolveEmployeeAlias } from '../utils/outboundCall';
+import { resolveCallerName } from '../utils/callerName';
 import { db, APP_ID } from '../config/firebase';
 
 const CALLS_PATH = `artifacts/${APP_ID}/public/data/calls`;
@@ -31,34 +32,12 @@ const ModalCallItem = ({ call, allCalls = [] }) => {
   const [showTranscript, setShowTranscript] = useState(false);
   const isOutbound = call.direction === 'outbound' || call.isOutbound;
   
-  let displayName;
-  let displayPhone = 'No phone provided';
-
-  if (isOutbound) {
-    // For outbound calls, the clinic is making the call. The patient is the destination.
-    displayName = call.patientName || call.toName || call.fromName || 'Unknown Patient';
-    if (displayName.toLowerCase().includes('family dental') || displayName.toLowerCase().includes('chewy dental')) displayName = 'Unknown Patient';
-    displayPhone = call.toNumber || call.fromNumber || 'No phone provided';
-
-    if (displayName === 'Unknown Patient' && displayPhone && displayPhone !== 'No phone provided') {
-      // Magic trick: Search historical inbound calls for this same phone number!
-      const historicalCall = allCalls.find(c => 
-        (c.direction === 'inbound' || (!c.direction && !c.isOutbound)) && 
-        c.fromNumber === displayPhone && 
-        c.fromName && 
-        !c.fromName.toLowerCase().includes('family dental') &&
-        !c.fromName.toLowerCase().includes('chewy dental') &&
-        !c.fromName.toLowerCase().includes('unknown') &&
-        c.fromName.trim() !== ''
-      );
-      if (historicalCall) {
-        displayName = historicalCall.fromName;
-      }
-    }
-  } else {
-    displayName = call.fromName || call.name || 'Unknown Caller';
-    displayPhone = call.fromNumber || call.phone || 'No phone provided';
-  }
+  // Prefer the Dentrix-resolved patient name (full first+last), then transcript,
+  // caller ID, and the historical-phone fallback. See src/utils/callerName.js.
+  const displayName = resolveCallerName(call, { allCalls });
+  const displayPhone = isOutbound
+    ? call.toNumber || call.fromNumber || 'No phone provided'
+    : call.fromNumber || call.phone || 'No phone provided';
 
   const timeStr = typeof call.createdAt?.toDate === 'function' 
     ? call.createdAt.toDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 

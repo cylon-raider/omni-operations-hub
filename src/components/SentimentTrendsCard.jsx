@@ -3,6 +3,7 @@ import { Gauge, Calendar, CalendarDays, CalendarCheck2, History, TrendingUp, Tre
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db, APP_ID } from '../config/firebase';
 import { getSentimentScore, getSentimentLabel, getSentimentBucket } from '../utils/sentiment';
+import { resolveCallerName } from '../utils/callerName';
 import SentimentGauge from './SentimentGauge';
 import { ErrorBoundary } from './ErrorBoundary';
 
@@ -75,7 +76,7 @@ function SentimentModalCallItem({ call, expandAll }) {
   const [showTranscript, setShowTranscript] = useState(false);
   const isTranscriptVisible = expandAll || showTranscript;
   const score = getSentimentScore(call);
-  const displayName = call.fromName || call.name || call.patientName || 'Unknown Caller';
+  const displayName = resolveCallerName(call);
   const displayPhone = call.fromNumber || call.phone || call.toNumber || 'No phone provided';
   const timeStr = typeof call.createdAt?.toDate === 'function'
     ? call.createdAt.toDate().toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
